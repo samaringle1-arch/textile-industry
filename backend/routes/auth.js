@@ -27,11 +27,19 @@ router.post('/login', async (req, res) => {
       process.env.JWT_SECRET,
       { expiresIn: '8h' }
     );
+// Inside the existing POST /api/auth/login route, AFTER the token is created:
+const { logAction } = require('../middleware/logger');
 
+// ✨ Add this line right before res.json(...)
+await logAction(
+  { ip: req.ip, headers: req.headers, user: { user_id: user.user_id, name: user.name, role: user.role } },
+  'LOGIN_SUCCESS', 'users', user.user_id, { email: user.email }
+);
     res.json({ token, role: user.role, name: user.name });
   } catch (err) {
     res.status(500).json({ error: 'Server error' });
   }
+  
 });
 
 // Seed route — run ONCE then delete this

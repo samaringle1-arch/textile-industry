@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TextileOS — Customer Portal</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#faf7f2; --surface:#ffffff; --surface2:#f5f0ea;
+    --border:#e5ddd0; --brown:#7c4f2f; --brown-light:#a0704a;
+    --accent:#c9783a; --accent-light:#fff3ea; --text:#2d1f0e;
+    --text-muted:#8a7060; --green:#2d9e6b; --red:#c0392b;
+    --yellow:#d4820a; --font:'Sora',sans-serif;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg); color:var(--text); font-family:var(--font); min-height:100vh; font-size:14px; }
+
+  /* TOP NAV */
+  .topnav {
+    background:var(--text); display:flex; align-items:center; justify-content:space-between;
+    padding:0 32px; height:60px; position:sticky; top:0; z-index:100;
+  }
+  .topnav-brand { font-size:18px; font-weight:700; color:#fff; letter-spacing:.5px; }
+  .topnav-links { display:flex; gap:4px; }
+  .topnav-link {
+    padding:8px 16px; border-radius:8px; color:#c8b89a; font-size:13px;
+    cursor:pointer; font-weight:500; transition:all .18s;
+  }
+  .topnav-link:hover { background:#ffffff12; color:#fff; }
+  .topnav-link.active { background:var(--accent); color:#fff; }
+  .topnav-user { display:flex; align-items:center; gap:10px; }
+  .avatar { width:34px; height:34px; border-radius:50%; background:linear-gradient(135deg,var(--brown),var(--accent)); display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; color:#fff; }
+  .user-name { font-size:13px; color:#c8b89a; font-weight:500; }
+
+  /* CONTENT */
+  .container { max-width:1000px; margin:0 auto; padding:32px 20px; }
+
+  /* HERO WELCOME */
+  .welcome-hero {
+    background:linear-gradient(135deg,var(--text) 0%,var(--brown) 100%);
+    border-radius:16px; padding:28px 32px; margin-bottom:28px;
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  .welcome-text h2 { font-size:22px; font-weight:700; color:#fff; margin-bottom:4px; }
+  .welcome-text p { font-size:13px; color:#c8b89a; }
+  .welcome-stats { display:flex; gap:24px; }
+  .ws { text-align:center; }
+  .ws-val { font-size:24px; font-weight:700; color:#fff; }
+  .ws-label { font-size:11px; color:#c8b89a; text-transform:uppercase; letter-spacing:.8px; }
+
+  /* STATS ROW */
+  .stats-row { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:28px; }
+  .stat-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:18px; }
+  .stat-label { font-size:11px; color:var(--text-muted); letter-spacing:.8px; text-transform:uppercase; margin-bottom:8px; font-weight:600; }
+  .stat-value { font-size:24px; font-weight:700; color:var(--text); }
+  .stat-sub { font-size:12px; color:var(--text-muted); margin-top:4px; }
+
+  /* CARDS */
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:22px; margin-bottom:20px; }
+  .card-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; }
+  .card-title { font-size:15px; font-weight:700; color:var(--text); }
+  .card-action { font-size:12px; color:var(--accent); cursor:pointer; font-weight:600; }
+
+  /* TABLE */
+  table { width:100%; border-collapse:collapse; }
+  th { font-size:11px; color:var(--text-muted); letter-spacing:.8px; text-transform:uppercase; padding:8px 12px; border-bottom:2px solid var(--border); text-align:left; font-weight:600; }
+  td { padding:12px 12px; border-bottom:1px solid var(--border); font-size:13px; }
+  tr:last-child td { border-bottom:none; }
+  tr:hover td { background:var(--surface2); }
+
+  /* BADGES */
+  .badge { display:inline-block; padding:4px 10px; border-radius:20px; font-size:11px; font-weight:600; }
+  .badge-green { background:#d1fae5; color:#065f46; }
+  .badge-red { background:#fee2e2; color:#991b1b; }
+  .badge-yellow { background:#fef3c7; color:#92400e; }
+  .badge-blue { background:#dbeafe; color:#1e40af; }
+  .badge-gray { background:#f1f5f9; color:#475569; }
+
+  /* BUTTONS */
+  .btn { display:inline-flex; align-items:center; gap:7px; padding:10px 18px; border-radius:8px; font-family:var(--font); font-size:13px; font-weight:600; cursor:pointer; border:none; transition:all .18s; }
+  .btn-accent { background:var(--accent); color:#fff; }
+  .btn-accent:hover { background:#a85f2a; transform:translateY(-1px); }
+  .btn-outline { background:transparent; border:1.5px solid var(--border); color:var(--text-muted); }
+  .btn-outline:hover { border-color:var(--accent); color:var(--accent); }
+
+  /* ORDER TRACKER */
+  .tracker { display:flex; align-items:center; gap:0; margin:20px 0; }
+  .tracker-step { display:flex; flex-direction:column; align-items:center; flex:1; }
+  .tracker-dot {
+    width:32px; height:32px; border-radius:50%; border:2px solid var(--border);
+    background:var(--surface); display:flex; align-items:center; justify-content:center;
+    font-size:12px; font-weight:700; color:var(--text-muted); position:relative; z-index:1;
+  }
+  .tracker-dot.done { background:var(--green); border-color:var(--green); color:#fff; }
+  .tracker-dot.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .tracker-label { font-size:11px; color:var(--text-muted); margin-top:6px; text-align:center; font-weight:500; }
+  .tracker-label.done { color:var(--green); }
+  .tracker-label.active { color:var(--accent); font-weight:600; }
+  .tracker-line { flex:1; height:2px; background:var(--border); margin:0 -2px; margin-bottom:18px; }
+  .tracker-line.done { background:var(--green); }
+
+  /* ORDER DETAIL CARD */
+  .order-detail { background:var(--accent-light); border:1.5px solid #f0c89a; border-radius:10px; padding:16px; margin-bottom:14px; }
+  .order-id { font-size:15px; font-weight:700; color:var(--text); }
+  .order-meta { font-size:12px; color:var(--text-muted); margin-top:3px; }
+
+  /* CATALOGUE GRID */
+  .cat-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+  .cat-card { border:1.5px solid var(--border); border-radius:10px; overflow:hidden; background:var(--surface); transition:all .2s; }
+  .cat-card:hover { border-color:var(--accent); box-shadow:0 4px 16px #c9783a14; }
+  .cat-img { width:100%; height:100px; background:linear-gradient(135deg,var(--surface2),var(--border)); display:flex; align-items:center; justify-content:center; font-size:36px; }
+  .cat-body { padding:12px 14px; }
+  .cat-name { font-size:13px; font-weight:700; color:var(--text); }
+  .cat-price { font-size:12px; color:var(--text-muted); margin-top:2px; }
+  .cat-available { font-size:11px; color:var(--green); margin-top:4px; font-weight:600; }
+  .cat-unavailable { font-size:11px; color:var(--red); margin-top:4px; font-weight:600; }
+
+  /* INVOICE */
+  .invoice-box { border:1px solid var(--border); border-radius:10px; padding:18px; }
+  .invoice-row { display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--border); font-size:13px; }
+  .invoice-row:last-child { border-bottom:none; font-weight:700; font-size:14px; }
+
+  /* MODAL */
+  .modal-overlay { display:none; position:fixed; inset:0; background:#00000060; z-index:200; align-items:center; justify-content:center; }
+  .modal-overlay.open { display:flex; }
+  .modal { background:#fff; border-radius:16px; padding:28px; width:500px; max-width:90vw; box-shadow:0 20px 60px #00000020; }
+  .modal-title { font-size:18px; font-weight:700; color:var(--text); margin-bottom:16px; }
+  .form-group { margin-bottom:14px; }
+  .form-label { display:block; font-size:12px; color:var(--text-muted); margin-bottom:5px; font-weight:600; }
+  .form-control { width:100%; background:var(--surface2); border:1.5px solid var(--border); border-radius:8px; padding:9px 13px; color:var(--text); font-family:var(--font); font-size:13px; outline:none; transition:border-color .18s; }
+  .form-control:focus { border-color:var(--accent); }
+  .modal-footer { display:flex; gap:10px; justify-content:flex-end; margin-top:16px; }
+
+  /* PAGE */
+  .page { display:none; }
+  .page.active { display:block; }
+</style>
+</head>
+<body>
+
+<!-- TOP NAV -->
+<nav class="topnav">
+  <div class="topnav-brand">TextileOS</div>
+  <div class="topnav-links">
+    <div class="topnav-link active" onclick="showPage('dashboard',this)">My Orders</div>
+    <div class="topnav-link" onclick="showPage('catalogue',this)">Catalogue</div>
+    <div class="topnav-link" onclick="showPage('invoices',this)">Invoices</div>
+    <div class="topnav-link" onclick="showPage('track',this)">Track Order</div>
+  </div>
+  <div class="topnav-user">
+    <div class="avatar">BS</div>
+    <span class="user-name">Blue Star Exports</span>
+  </div>
+</nav>
+
+<div class="container">
+
+  <!-- DASHBOARD PAGE -->
+  <div class="page active" id="page-dashboard">
+    <div class="welcome-hero">
+      <div class="welcome-text">
+        <h2>Welcome back, Blue Star Exports</h2>
+        <p>Here's a summary of your orders and account activity.</p>
+      </div>
+      <div class="welcome-stats">
+        <div class="ws"><div class="ws-val">12</div><div class="ws-label">Total Orders</div></div>
+        <div class="ws"><div class="ws-val">₹8.6L</div><div class="ws-label">Total Spent</div></div>
+        <div class="ws"><div class="ws-val">3</div><div class="ws-label">Active</div></div>
+      </div>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-card"><div class="stat-label">In Transit</div><div class="stat-value">2</div><div class="stat-sub">Expected by 28 Apr</div></div>
+      <div class="stat-card"><div class="stat-label">Pending Payment</div><div class="stat-value">₹86,500</div><div class="stat-sub">Due 30 Apr</div></div>
+      <div class="stat-card"><div class="stat-label">Last Order</div><div class="stat-value" style="font-size:18px">#ORD-2040</div><div class="stat-sub">Placed 23 Apr · Processing</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">My Orders</span>
+        <button class="btn btn-accent" onclick="openModal('newOrderModal')">+ Place New Order</button>
+      </div>
+      <table>
+        <thead><tr><th>Order ID</th><th>Product</th><th>Quantity</th><th>Amount</th><th>Date</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          <tr><td>#ORD-2040</td><td>Silk Dupatta</td><td>247 pcs</td><td>₹86,500</td><td>23 Apr</td><td><span class="badge badge-yellow">Processing</span></td><td><button class="btn btn-outline" style="padding:4px 10px;font-size:12px" onclick="showPage('track',null)">Track</button></td></tr>
+          <tr><td>#ORD-2034</td><td>Cotton Fabric</td><td>500 m</td><td>₹1,50,000</td><td>10 Apr</td><td><span class="badge badge-green">Delivered</span></td><td><button class="btn btn-outline" style="padding:4px 10px;font-size:12px" onclick="showPage('invoices',null)">Invoice</button></td></tr>
+          <tr><td>#ORD-2028</td><td>Wool Shawl</td><td>120 pcs</td><td>₹90,000</td><td>28 Mar</td><td><span class="badge badge-green">Delivered</span></td><td><button class="btn btn-outline" style="padding:4px 10px;font-size:12px" onclick="showPage('invoices',null)">Invoice</button></td></tr>
+          <tr><td>#ORD-2019</td><td>Linen Roll</td><td>200 m</td><td>₹62,000</td><td>12 Mar</td><td><span class="badge badge-green">Delivered</span></td><td><button class="btn btn-outline" style="padding:4px 10px;font-size:12px" onclick="showPage('invoices',null)">Invoice</button></td></tr>
+          <tr><td>#ORD-2011</td><td>Polyester Saree</td><td>100 pcs</td><td>₹25,000</td><td>28 Feb</td><td><span class="badge badge-red">Cancelled</span></td><td><button class="btn btn-outline" style="padding:4px 10px;font-size:12px">Details</button></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- CATALOGUE PAGE -->
+  <div class="page" id="page-catalogue">
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Product Catalogue</span>
+        <select class="form-control" style="width:auto;padding:7px 12px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--font);font-size:13px;background:var(--surface);outline:none">
+          <option>All Categories</option><option>Cotton</option><option>Silk</option><option>Linen</option><option>Wool</option><option>Synthetic</option>
+        </select>
+      </div>
+      <div class="cat-grid">
+        <div class="cat-card">
+          <div class="cat-img">🧵</div>
+          <div class="cat-body">
+            <div class="cat-name">Premium Cotton Fabric</div>
+            <div class="cat-price">₹300 / metre · Natural White</div>
+            <div class="cat-available">✓ Available</div>
+            <button class="btn btn-accent" style="width:100%;justify-content:center;margin-top:10px;padding:8px" onclick="openModal('newOrderModal')">Order Now</button>
+          </div>
+        </div>
+        <div class="cat-card">
+          <div class="cat-img">🪷</div>
+          <div class="cat-body">
+            <div class="cat-name">Silk Dupatta</div>
+            <div class="cat-price">₹500 / piece · Royal Blue</div>
+            <div class="cat-available">✓ Available</div>
+            <button class="btn btn-accent" style="width:100%;justify-content:center;margin-top:10px;padding:8px" onclick="openModal('newOrderModal')">Order Now</button>
+          </div>
+        </div>
+        <div class="cat-card">
+          <div class="cat-img">🌿</div>
+          <div class="cat-body">
+            <div class="cat-name">Linen Blend Roll</div>
+            <div class="cat-price">₹310 / metre · Beige</div>
+            <div class="cat-unavailable">⚠ Limited Stock</div>
+            <button class="btn btn-outline" style="width:100%;justify-content:center;margin-top:10px;padding:8px" onclick="openModal('newOrderModal')">Request Availability</button>
+          </div>
+        </div>
+        <div class="cat-card">
+          <div class="cat-img">🧣</div>
+          <div class="cat-body">
+            <div class="cat-name">Wool Shawl</div>
+            <div class="cat-price">₹750 / piece · Charcoal</div>
+            <div class="cat-available">✓ Available</div>
+            <button class="btn btn-accent" style="width:100%;justify-content:center;margin-top:10px;padding:8px" onclick="openModal('newOrderModal')">Order Now</button>
+          </div>
+        </div>
+        <div class="cat-card">
+          <div class="cat-img">👘</div>
+          <div class="cat-body">
+            <div class="cat-name">Polyester Saree</div>
+            <div class="cat-price">₹250 / piece · Multi-colour</div>
+            <div class="cat-available">✓ Available</div>
+            <button class="btn btn-accent" style="width:100%;justify-content:center;margin-top:10px;padding:8px" onclick="openModal('newOrderModal')">Order Now</button>
+          </div>
+        </div>
+        <div class="cat-card">
+          <div class="cat-img">🎽</div>
+          <div class="cat-body">
+            <div class="cat-name">Cotton Kurta Fabric</div>
+            <div class="cat-price">₹200 / metre · Ivory</div>
+            <div class="cat-available">✓ Available</div>
+            <button class="btn btn-accent" style="width:100%;justify-content:center;margin-top:10px;padding:8px" onclick="openModal('newOrderModal')">Order Now</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- INVOICES PAGE -->
+  <div class="page" id="page-invoices">
+    <div class="card">
+      <div class="card-header"><span class="card-title">My Invoices</span></div>
+      <table>
+        <thead><tr><th>Invoice #</th><th>Order ID</th><th>Product</th><th>Amount</th><th>Date</th><th>Payment</th><th></th></tr></thead>
+        <tbody>
+          <tr><td>INV-1842</td><td>#ORD-2034</td><td>Cotton Fabric · 500m</td><td>₹1,50,000</td><td>10 Apr</td><td><span class="badge badge-green">Paid</span></td><td><button class="btn btn-outline" style="padding:4px 10px;font-size:12px" onclick="openModal('invoiceModal')">View PDF</button></td></tr>
+          <tr><td>INV-1821</td><td>#ORD-2028</td><td>Wool Shawl · 120pcs</td><td>₹90,000</td><td>28 Mar</td><td><span class="badge badge-green">Paid</span></td><td><button class="btn btn-outline" style="padding:4px 10px;font-size:12px" onclick="openModal('invoiceModal')">View PDF</button></td></tr>
+          <tr><td>INV-1804</td><td>#ORD-2019</td><td>Linen Roll · 200m</td><td>₹62,000</td><td>12 Mar</td><td><span class="badge badge-green">Paid</span></td><td><button class="btn btn-outline" style="padding:4px 10px;font-size:12px" onclick="openModal('invoiceModal')">View PDF</button></td></tr>
+          <tr><td>INV-1840</td><td>#ORD-2040</td><td>Silk Dupatta · 247pcs</td><td>₹86,500</td><td>23 Apr</td><td><span class="badge badge-yellow">Due 30 Apr</span></td><td><button class="btn btn-accent" style="padding:4px 10px;font-size:12px">Pay Now</button></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- INVOICE PREVIEW -->
+    <div class="card">
+      <div class="card-header"><span class="card-title">Invoice Preview — INV-1842</span><button class="btn btn-accent" style="padding:8px 14px">↓ Download PDF</button></div>
+      <div style="border:1px solid var(--border);border-radius:10px;padding:24px">
+        <div style="display:flex;justify-content:space-between;margin-bottom:20px">
+          <div><div style="font-size:20px;font-weight:700;color:var(--text)">TextileOS</div><div style="font-size:12px;color:var(--text-muted)">GSTIN: 24AABCT1234A1Z5<br>Plot 14, GIDC Textile Zone, Surat</div></div>
+          <div style="text-align:right"><div style="font-size:16px;font-weight:700">TAX INVOICE</div><div style="font-size:12px;color:var(--text-muted)">INV-1842 · Date: 10 Apr 2025</div></div>
+        </div>
+        <div style="background:var(--surface2);padding:12px;border-radius:8px;margin-bottom:16px;font-size:12px">
+          <strong>Bill To:</strong><br>Blue Star Exports<br>GSTIN: 27AAFCB1234B1Z8 · Mumbai
+        </div>
+        <div class="invoice-box">
+          <div class="invoice-row"><span>Premium Cotton Fabric — 500 m @ ₹300</span><span>₹1,50,000</span></div>
+          <div class="invoice-row"><span>GST @5%</span><span>₹7,500</span></div>
+          <div class="invoice-row"><span>Transport</span><span>₹2,000</span></div>
+          <div class="invoice-row"><span style="color:var(--green)">Total Amount</span><span style="color:var(--green)">₹1,59,500</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TRACK ORDER PAGE -->
+  <div class="page" id="page-track">
+    <div class="card">
+      <div class="card-header"><span class="card-title">Track Your Order</span></div>
+      <div style="display:flex;gap:10px;margin-bottom:20px">
+        <input class="form-control" placeholder="Enter Order ID e.g. ORD-2040" value="ORD-2040" style="border:1.5px solid var(--border);border-radius:8px;padding:9px 13px;font-family:var(--font);outline:none;flex:1">
+        <button class="btn btn-accent">Track</button>
+      </div>
+
+      <div class="order-detail">
+        <div class="order-id">#ORD-2040 · Silk Dupatta</div>
+        <div class="order-meta">247 pieces · ₹86,500 · Placed 23 Apr 2025 · Expected by 28 Apr 2025</div>
+      </div>
+
+      <div class="tracker">
+        <div class="tracker-step">
+          <div class="tracker-dot done">✓</div>
+          <div class="tracker-label done">Order Placed</div>
+        </div>
+        <div class="tracker-line done"></div>
+        <div class="tracker-step">
+          <div class="tracker-dot done">✓</div>
+          <div class="tracker-label done">Confirmed</div>
+        </div>
+        <div class="tracker-line done"></div>
+        <div class="tracker-step">
+          <div class="tracker-dot active">⚙</div>
+          <div class="tracker-label active">Processing</div>
+        </div>
+        <div class="tracker-line"></div>
+        <div class="tracker-step">
+          <div class="tracker-dot">📦</div>
+          <div class="tracker-label">Packed</div>
+        </div>
+        <div class="tracker-line"></div>
+        <div class="tracker-step">
+          <div class="tracker-dot">🚚</div>
+          <div class="tracker-label">Dispatched</div>
+        </div>
+        <div class="tracker-line"></div>
+        <div class="tracker-step">
+          <div class="tracker-dot">🏠</div>
+          <div class="tracker-label">Delivered</div>
+        </div>
+      </div>
+
+      <div style="margin-top:8px">
+        <div style="font-size:13px;font-weight:600;margin-bottom:10px;color:var(--text)">Activity Timeline</div>
+        <div style="display:flex;flex-direction:column;gap:0">
+          <div style="display:flex;gap:14px;padding:10px 0;border-bottom:1px solid var(--border)">
+            <div style="font-size:11px;color:var(--text-muted);min-width:80px;padding-top:2px">23 Apr, 2:14pm</div>
+            <div><div style="font-size:13px;font-weight:600">Order Placed</div><div style="font-size:12px;color:var(--text-muted)">Order received and logged in system</div></div>
+          </div>
+          <div style="display:flex;gap:14px;padding:10px 0;border-bottom:1px solid var(--border)">
+            <div style="font-size:11px;color:var(--text-muted);min-width:80px;padding-top:2px">23 Apr, 4:02pm</div>
+            <div><div style="font-size:13px;font-weight:600">Order Confirmed</div><div style="font-size:12px;color:var(--text-muted)">Stock reserved · Payment details sent</div></div>
+          </div>
+          <div style="display:flex;gap:14px;padding:10px 0">
+            <div style="font-size:11px;color:var(--accent);min-width:80px;padding-top:2px;font-weight:600">24 Apr, 9:30am</div>
+            <div><div style="font-size:13px;font-weight:700;color:var(--accent)">In Production / Processing</div><div style="font-size:12px;color:var(--text-muted)">Your order is being prepared for dispatch</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span class="card-title">All Active Orders</span></div>
+      <table>
+        <thead><tr><th>Order ID</th><th>Product</th><th>Status</th><th>Expected</th></tr></thead>
+        <tbody>
+          <tr><td>#ORD-2040</td><td>Silk Dupatta · 247 pcs</td><td><span class="badge badge-yellow">Processing</span></td><td>28 Apr</td></tr>
+          <tr><td>#ORD-2044</td><td>Cotton Fabric · 300 m</td><td><span class="badge badge-blue">Pending</span></td><td>2 May</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div><!-- end container -->
+
+<!-- MODALS -->
+<div class="modal-overlay" id="newOrderModal">
+  <div class="modal">
+    <div class="modal-title">Place New Order</div>
+    <div class="form-group"><label class="form-label">Product</label><select class="form-control"><option>Premium Cotton Fabric</option><option>Silk Dupatta</option><option>Wool Shawl</option><option>Cotton Kurta Fabric</option><option>Polyester Saree</option></select></div>
+    <div class="form-group"><label class="form-label">Quantity</label><div style="display:flex;gap:8px"><input class="form-control" placeholder="e.g. 500"><select class="form-control" style="width:auto"><option>metres</option><option>pieces</option><option>kg</option></select></div></div>
+    <div class="form-group"><label class="form-label">Required By Date</label><input type="date" class="form-control"></div>
+    <div class="form-group"><label class="form-label">Delivery Address</label><textarea class="form-control" rows="2" placeholder="Delivery address...">Blue Star Exports, 14 Commerce Road, Mumbai - 400001</textarea></div>
+    <div class="form-group"><label class="form-label">Special Instructions (Optional)</label><input class="form-control" placeholder="e.g. Please pack separately by colour"></div>
+    <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('newOrderModal')">Cancel</button><button class="btn btn-accent" onclick="closeModal('newOrderModal')">Submit Order →</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="invoiceModal">
+  <div class="modal">
+    <div class="modal-title">Download Invoice</div>
+    <p style="font-size:13px;color:var(--text-muted);margin-bottom:20px">INV-1842 · #ORD-2034 · Cotton Fabric 500m · ₹1,59,500 (incl. GST)</p>
+    <button class="btn btn-accent" style="width:100%;justify-content:center;margin-bottom:8px" onclick="closeModal('invoiceModal')">↓ Download PDF</button>
+    <button class="btn btn-outline" style="width:100%;justify-content:center" onclick="closeModal('invoiceModal')">Close</button>
+  </div>
+</div>
+
+<script>
+function showPage(id, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  if (el) { document.querySelectorAll('.topnav-link').forEach(n => n.classList.remove('active')); el.classList.add('active'); }
+}
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+document.querySelectorAll('.modal-overlay').forEach(m => m.addEventListener('click', e => { if(e.target===m) m.classList.remove('open'); }));
+</script>
+</body>
+</html>

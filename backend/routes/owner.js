@@ -183,7 +183,7 @@ router.get('/dashboard', async (req, res) => {
   });
 });
 
-// POST /api/owner/export/analysis — financial analysis PDF (FIXED)
+// POST /api/owner/export/analysis — FIXED with pdfkit
 router.post('/export/analysis', async (req, res) => {
   const { date_from, date_to } = req.body;
 
@@ -193,8 +193,8 @@ router.post('/export/analysis', async (req, res) => {
 
   const [rows] = await db.execute(`
     SELECT p.product_name, p.category,
-           ROUND(SUM(oi.quantity * oi.unit_price), 2)  AS revenue,
-           ROUND(SUM(oi.quantity * p.cost_price),  2)  AS cost,
+           ROUND(SUM(oi.quantity * oi.unit_price), 2) AS revenue,
+           ROUND(SUM(oi.quantity * p.cost_price),  2) AS cost,
            ROUND((1 - p.cost_price / p.unit_price) * 100, 1) AS margin_pct,
            SUM(oi.quantity) AS units_sold
     FROM order_items oi
@@ -208,70 +208,88 @@ router.post('/export/analysis', async (req, res) => {
   const totalRevenue = rows.reduce((s, r) => s + Number(r.revenue), 0);
   const totalCost    = rows.reduce((s, r) => s + Number(r.cost),    0);
   const totalProfit  = totalRevenue - totalCost;
+  const overallMargin = totalRevenue > 0 ? ((totalProfit / totalRevenue) * 100).toFixed(1) : 0;
 
-  const tableRows = rows.map((r, i) => `
-    <tr style="background:${i % 2 === 0 ? '#fff' : '#f8faff'}">
-      <td>${r.product_name}</td>
-      <td>${r.category}</td>
-      <td style="text-align:right">₹${Number(r.revenue).toLocaleString('en-IN')}</td>
-      <td style="text-align:right">₹${Number(r.cost).toLocaleString('en-IN')}</td>
-      <td style="text-align:right">${r.margin_pct}%</td>
-      <td style="text-align:right">${r.units_sold}</td>
-    </tr>`).join('');
+  const PDFDocument = require('pdfkit');
+  const doc = new PDFDocument({ margin: 40, size: 'A4' });
 
-  const html = `<!DOCTYPE html>
-<html><head><meta charset="UTF-8">
-<style>
-  body { font-family: Arial, sans-serif; padding: 40px; color: #1a2340; }
-  h1 { font-size: 24px; color: #1a2340; border-bottom: 3px solid #3a5bd9; padding-bottom: 10px; }
-  .summary { display: flex; gap: 24px; margin: 20px 0; }
-  .stat { background: #f0f4ff; border-radius: 8px; padding: 16px 24px; }
-  .stat-label { font-size: 11px; color: #6b7a99; margin-bottom: 4px; }
-  .stat-value { font-size: 20px; font-weight: bold; color: #1a2340; }
-  table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 12px; }
-  th { background: #1a2340; color: #fff; padding: 10px 8px; text-align: left; }
-  td { padding: 8px; border-bottom: 1px solid #e5e7eb; }
-  .footer { margin-top: 30px; font-size: 10px; color: #8a909c; text-align: center; }
-</style></head><body>
-  <h1>Financial Analysis Report</h1>
-  <p style="color:#6b7a99;font-size:12px">Period: ${date_from || '(last 30 days)'} → ${date_to || 'today'}</p>
-  <div class="summary">
-    <div class="stat"><div class="stat-label">Total Revenue</div><div class="stat-value">₹${totalRevenue.toLocaleString('en-IN')}</div></div>
-    <div class="stat"><div class="stat-label">Total Cost</div><div class="stat-value">₹${totalCost.toLocaleString('en-IN')}</div></div>
-    <div class="stat"><div class="stat-label">Gross Profit</div><div class="stat-value" style="color:#22c55e">₹${totalProfit.toLocaleString('en-IN')}</div></div>
-    <div class="stat"><div class="stat-label">Overall Margin</div><div class="stat-value">${totalRevenue > 0 ? ((totalProfit/totalRevenue)*100).toFixed(1) : 0}%</div></div>
-  </div>
-  <table>
-    <thead><tr>
-      <th>Product</th><th>Category</th><th style="text-align:right">Revenue</th>
-      <th style="text-align:right">Cost</th><th style="text-align:right">Margin</th><th style="text-align:right">Units</th>
-    </tr></thead>
-    <tbody>${tableRows}</tbody>
-  </table>
-  <div class="footer">TextileOS · Confidential · Owner Report · Generated ${new Date().toLocaleDateString('en-IN')}</div>
-</body></html>`;
+  res.set({
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `attachment; filename="TextileOS-Analysis-${Date.now()}.pdf"`,
+  });
+  doc.pipe(res);
 
-  try {
-    const htmlPdf = require('html-pdf-node');
-    const pdfBuffer = await htmlPdf.generatePdf(
-      { content: html },
-      { format: 'A4', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' } }
-    );
+  // Title
+  doc.fontSize(20).fillColor('#1a2340').font('Helvetica-Bold')
+     .text('Financial Analysis Report', { align: 'left' });
+  doc.moveDown(0.3);
+  doc.moveTo(40, doc.y).lineTo(555, doc.y).strokeColor('#3a5bd9').lineWidth(2).stroke();
+  doc.moveDown(0.5);
+  doc.fontSize(10).fillColor('#6b7a99').font('Helvetica')
+     .text(`Period: ${date_from || 'last 30 days'} → ${date_to || 'today'}`);
+  doc.moveDown(1.2);
 
-    await db.execute(
-      'INSERT INTO export_logs (exported_by, role, export_type, date_from, date_to) VALUES (?,?,?,?,?)',
-      [req.user.user_id, req.user.role, 'analysis', date_from || null, date_to || null]
-    );
+  // Summary boxes (4 stats in a row)
+  const stats = [
+    { label: 'Total Revenue',   value: `\u20B9${totalRevenue.toLocaleString('en-IN')}` },
+    { label: 'Total Cost',      value: `\u20B9${totalCost.toLocaleString('en-IN')}` },
+    { label: 'Gross Profit',    value: `\u20B9${totalProfit.toLocaleString('en-IN')}` },
+    { label: 'Overall Margin',  value: `${overallMargin}%` },
+  ];
+  const boxW = 118, boxH = 50, boxGap = 10, startX = 40;
+  stats.forEach((s, i) => {
+    const x = startX + i * (boxW + boxGap);
+    doc.rect(x, doc.y, boxW, boxH).fillColor('#f0f4ff').fill();
+    doc.fontSize(9).fillColor('#6b7a99').font('Helvetica')
+       .text(s.label, x + 8, doc.y - boxH + 8, { width: boxW - 16 });
+    doc.fontSize(13).fillColor('#1a2340').font('Helvetica-Bold')
+       .text(s.value, x + 8, doc.y - boxH + 24, { width: boxW - 16 });
+  });
+  doc.moveDown(4.5);
 
-    res.set({
-      'Content-Type':        'application/pdf',
-      'Content-Disposition': `attachment; filename="TextileOS-Analysis-${Date.now()}.pdf"`,
-    });
-    res.send(pdfBuffer);
-  } catch (err) {
-    console.error('[PDF Export] Error:', err.message);
-    res.status(500).json({ error: 'PDF generation failed.' });
-  }
+  // Table header
+  const cols = { product: 40, category: 200, revenue: 270, cost: 350, margin: 430, units: 490 };
+  doc.rect(40, doc.y, 515, 22).fillColor('#1a2340').fill();
+  doc.fontSize(9).fillColor('#ffffff').font('Helvetica-Bold');
+  doc.text('Product',   cols.product + 4,  doc.y - 16, { width: 155 });
+  doc.text('Category',  cols.category + 4, doc.y - 16, { width: 65 });
+  doc.text('Revenue',   cols.revenue,       doc.y - 16, { width: 75, align: 'right' });
+  doc.text('Cost',      cols.cost,          doc.y - 16, { width: 75, align: 'right' });
+  doc.text('Margin',    cols.margin,        doc.y - 16, { width: 55, align: 'right' });
+  doc.text('Units',     cols.units,         doc.y - 16, { width: 55, align: 'right' });
+  doc.moveDown(0.2);
+
+  // Table rows
+  rows.forEach((r, i) => {
+    if (doc.y > 730) {
+      doc.addPage();
+      doc.moveDown(0);
+    }
+    const rowY = doc.y;
+    if (i % 2 === 0) doc.rect(40, rowY, 515, 18).fillColor('#f8faff').fill();
+    doc.fontSize(9).fillColor('#1a2340').font('Helvetica');
+    doc.text(r.product_name,                   cols.product + 4,  rowY + 4, { width: 155 });
+    doc.text(r.category,                        cols.category + 4, rowY + 4, { width: 65 });
+    doc.text(`\u20B9${Number(r.revenue).toLocaleString('en-IN')}`, cols.revenue, rowY + 4, { width: 75, align: 'right' });
+    doc.text(`\u20B9${Number(r.cost).toLocaleString('en-IN')}`,    cols.cost,    rowY + 4, { width: 75, align: 'right' });
+    doc.text(`${r.margin_pct}%`,                cols.margin,       rowY + 4, { width: 55, align: 'right' });
+    doc.text(`${r.units_sold}`,                 cols.units,        rowY + 4, { width: 55, align: 'right' });
+    doc.moveDown(1.1);
+  });
+
+  // Footer
+  doc.moveDown(1);
+  doc.moveTo(40, doc.y).lineTo(555, doc.y).strokeColor('#e5e7eb').lineWidth(1).stroke();
+  doc.moveDown(0.5);
+  doc.fontSize(8).fillColor('#8a909c')
+     .text(`TextileOS · Confidential · Owner Report · Generated ${new Date().toLocaleDateString('en-IN')}`, { align: 'center' });
+
+  doc.end();
+
+  await db.execute(
+    'INSERT INTO export_logs (exported_by, role, export_type, date_from, date_to) VALUES (?,?,?,?,?)',
+    [req.user.user_id, req.user.role, 'analysis', date_from || null, date_to || null]
+  );
 });
 
 // GET /api/owner/financials — P&L per product (cost_price exposed — owner only)

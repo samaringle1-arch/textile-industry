@@ -4,6 +4,7 @@ const path     = require('path');
 const db       = require('../config/mysql');
 const { authenticate, requireRole } = require('../middleware/auth');
 const router   = express.Router();
+const { logAction } = require('../middleware/logger');
 
 router.use(authenticate, requireRole('owner','manager'));
 
@@ -169,41 +170,97 @@ router.post('/export/brochure', async (req, res) => {
 </body>
 </html>`;
 
-  try {
-    const htmlPdf = require('html-pdf-node');
+  // POST /api/manager/export/brochure — FIXED with pdfkit (no Chrome needed)
+router.post('/export/brochure', async (req, res) => {
+  const { category, product_ids, title } = req.body;
 
-    const file = { content: html };
-    const options = {
-      format:          'A4',
-      printBackground: true,
-      margin:          { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' },
-    };
-
-    const pdfBuffer = await htmlPdf.generatePdf(file, options);
-
-    // Log the export
-    await db.execute(
-      'INSERT INTO export_logs (exported_by, role, export_type, category) VALUES (?,?,?,?)',
-      [req.user.user_id, req.user.role, 'brochure', category || 'all']
-    );
-
-    // ✨ Activity log
-    const { logAction } = require('../middleware/logger');
-    await logAction(req, 'BROCHURE_EXPORTED', 'products', null, {
-      product_count: products.length, category: category || 'all'
-    });
-
-    res.set({
-      'Content-Type':        'application/pdf',
-      'Content-Disposition': `attachment; filename="TextileOS-Brochure-${Date.now()}.pdf"`,
-      'Content-Length':      pdfBuffer.length,
-    });
-    res.send(pdfBuffer);
-
-  } catch (err) {
-    console.error('[PDF Export] Error:', err.message);
-    res.status(500).json({ error: 'PDF generation failed. Check html-pdf-node is installed.' });
+  if (!product_ids || !Array.isArray(product_ids) || product_ids.length === 0) {
+    return res.status(400).json({ error: 'No products selected for brochure.' });
   }
+
+  const placeholders = product_ids.map(() => '?').join(',');
+  const [products] = await db.execute(`
+    SELECT p.product_name, p.category, p.colour, p.unit_price, p.unit_type,
+           (i.quantity > i.reorder_level) AS available
+    FROM products p
+    LEFT JOIN inventory i ON p.product_id = i.product_id
+    WHERE p.product_id IN (${placeholders}) AND p.is_active = TRUE
+  `, product_ids);
+
+  if (!products.length) {
+    return res.status(404).json({ error: 'No active products found.' });
+  }
+
+  const PDFDocument = require('pdfkit');
+  const doc = new PDFDocument({ margin: 40, size: 'A4' });
+
+  res.set({
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `attachment; filename="TextileOS-Brochure-${Date.now()}.pdf"`,
+  });
+  doc.pipe(res);
+
+  // Header
+  doc.fontSize(22).fillColor('#3a5bd9')
+     .text(title || 'Product Catalogue', { align: 'left' });
+  doc.moveDown(0.3);
+  doc.moveTo(40, doc.y).lineTo(555, doc.y).strokeColor('#3a5bd9').lineWidth(2).stroke();
+  doc.moveDown(0.5);
+  doc.fontSize(10).fillColor('#6b7a99')
+     .text(`Generated: ${new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'long', year:'numeric' })} · ${products.length} products`, { align: 'left' });
+  doc.moveDown(1);
+
+  // Product rows
+  products.forEach((p, i) => {
+    if (doc.y > 720) doc.addPage(); // new page if near bottom
+
+    const yStart = doc.y;
+    const isEven = i % 2 === 0;
+
+    // Alternating row background
+    doc.rect(40, yStart - 4, 515, 42).fillColor(isEven ? '#f8faff' : '#ffffff').fill();
+
+    // Product name
+    doc.fontSize(12).fillColor('#1a2340').font('Helvetica-Bold')
+       .text(p.product_name, 48, yStart, { width: 220 });
+
+    // Category + colour
+    doc.fontSize(10).fillColor('#6b7a99').font('Helvetica')
+       .text(`${p.category}${p.colour ? ' · ' + p.colour : ''}`, 48, yStart + 16, { width: 220 });
+
+    // Price
+    doc.fontSize(12).fillColor('#3a5bd9').font('Helvetica-Bold')
+       .text(`\u20B9${Number(p.unit_price).toLocaleString('en-IN')} / ${p.unit_type}`, 300, yStart, { width: 150 });
+
+    // Availability
+    const availColor = p.available ? '#22c55e' : '#f97316';
+    const availText  = p.available ? 'Available' : 'Limited Stock';
+    doc.fontSize(10).fillColor(availColor).font('Helvetica')
+       .text(availText, 460, yStart + 6, { width: 100 });
+
+    doc.moveDown(2.2);
+  });
+
+  // Footer
+  doc.moveDown(1);
+  doc.moveTo(40, doc.y).lineTo(555, doc.y).strokeColor('#e5e7eb').lineWidth(1).stroke();
+  doc.moveDown(0.5);
+  doc.fontSize(9).fillColor('#8a909c')
+     .text('TextileOS · Quality Guaranteed · Confidential — For client use only', { align: 'center' });
+
+  doc.end();
+
+  // Log it
+  await db.execute(
+    'INSERT INTO export_logs (exported_by, role, export_type, category) VALUES (?,?,?,?)',
+    [req.user.user_id, req.user.role, 'brochure', category || 'all']
+  );
+
+  const { logAction } = require('../middleware/logger');
+  await logAction(req, 'BROCHURE_EXPORTED', 'products', null, {
+    product_count: products.length, category: category || 'all'
+  });
+});
 });
 
 module.exports = router;

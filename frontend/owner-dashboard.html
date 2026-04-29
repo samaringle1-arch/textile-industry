@@ -236,6 +236,11 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
       Export Analysis
     </div>
+    <div class="nav-section-label">Intelligence</div>
+    <div class="nav-item" onclick="showPage('analytics-tab',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+      Analytics Dashboard
+    </div>
   </nav>
   <div class="sidebar-footer">
     <div class="user-info">
@@ -540,7 +545,82 @@
       </div>
     </div>
 
+    <!-- ── PAGE: ANALYTICS TAB (B2) ── -->
+    <div class="page" id="page-analytics-tab">
+      <div class="card-header" style="margin-bottom:20px"><h2 style="font-family:var(--font-head);color:var(--gold)">Business Intelligence Insights</h2><button class="btn btn-outline" onclick="loadAnalytics()">↻ Refresh Data</button></div>
+      
+      <div class="row row-2">
+        <div class="card">
+          <div class="card-title">1. Revenue Trend (Last 12 Months)</div>
+          <div class="chart-container" style="height:250px"><canvas id="chartRevenueTrend"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-title">2. Top Products by Quantity Sold</div>
+          <div class="chart-container" style="height:250px"><canvas id="chartTopProducts"></canvas></div>
+        </div>
+      </div>
+
+      <div class="row row-3">
+        <div class="card">
+          <div class="card-title">6. Category Performance (Revenue)</div>
+          <div class="chart-container" style="height:250px"><canvas id="chartCategoryPerf"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-title">3. Order Status Distribution</div>
+          <div class="chart-container" style="height:250px"><canvas id="chartOrderStatus"></canvas></div>
+        </div>
+      </div>
+
+      <div class="row row-2">
+        <div class="card">
+          <div class="card-title">4. Customer Segments (NTILE=4)</div>
+          <div class="chart-container" style="height:250px"><canvas id="chartCustomerSegments"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-title">5. Inventory Alerts (Stock <= Reorder)</div>
+          <div style="max-height:250px; overflow-y:auto; margin-top:10px">
+            <table id="tableInventoryAlerts">
+              <thead><tr><th>Product</th><th>Qty</th><th>Reorder</th><th>Shortage</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
   </div><!-- end page-content -->
+
+  <!-- C3: AI CHAT WIDGET -->
+  <style>
+    .chat-bubble { position:fixed; bottom:30px; right:30px; width:60px; height:60px; border-radius:50%; background:var(--blue); color:#fff; display:flex; align-items:center; justify-content:center; font-size:24px; cursor:pointer; box-shadow:0 4px 15px rgba(0,0,0,0.3); z-index:1000; transition:transform 0.2s; }
+    .chat-bubble:hover { transform:scale(1.1); }
+    .chat-panel { position:fixed; bottom:100px; right:30px; width:360px; height:450px; background:#fff; border-radius:16px; display:none; flex-direction:column; box-shadow:0 10px 40px rgba(0,0,0,0.25); z-index:1001; overflow:hidden; border:1px solid var(--border); }
+    .chat-panel.open { display:flex; }
+    .chat-header { background:var(--surface); padding:15px; color:var(--gold); display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); }
+    .chat-messages { flex:1; padding:15px; overflow-y:auto; background:#f8f9fc; display:flex; flex-direction:column; gap:10px; }
+    .chat-msg { max-width:85%; padding:10px 14px; border-radius:14px; font-size:13px; line-height:1.4; }
+    .chat-msg.user { align-self:flex-end; background:var(--blue); color:#fff; border-bottom-right-radius:2px; }
+    .chat-msg.bot { align-self:flex-start; background:var(--surface2); color:var(--text); border-bottom-left-radius:2px; }
+    .chat-input-area { padding:12px; display:flex; gap:8px; border-top:1px solid var(--border); background:#fff; }
+    .chat-input { flex:1; border:1px solid var(--border); border-radius:8px; padding:8px 12px; outline:none; font-size:13px; }
+    .typing { font-size:11px; color:var(--text-muted); padding:5px; display:none; }
+  </style>
+
+  <div class="chat-bubble" id="chatBtn" onclick="toggleChat()">💬</div>
+  <div class="chat-panel" id="chatPanel">
+    <div class="chat-header">
+      <span style="font-weight:600">AI Business Assistant</span>
+      <span style="cursor:pointer" onclick="toggleChat()">✕</span>
+    </div>
+    <div class="chat-messages" id="chatMsgs">
+      <div class="chat-msg bot">Hello! I am your TextileOS assistant. Ask me anything about your business data.</div>
+    </div>
+    <div class="typing" id="typingIndicator">Assistant is thinking...</div>
+    <form class="chat-input-area" onsubmit="sendChat(event)">
+      <input type="text" class="chat-input" id="chatInput" placeholder="Type a message..." autocomplete="off">
+      <button class="btn btn-gold" style="padding:8px 12px">Send</button>
+    </form>
+  </div>
 </main>
 
 <!-- MODALS -->
@@ -597,9 +677,14 @@ function showPage(id, el) {
     dashboard:'Overview Dashboard', financials:'P&L Analysis',
     payroll:'Payroll Management', inventory:'Inventory',
     orders:'Orders', requests:'Product Requests',
-    users:'User Management', export:'Export Analysis'
+    users:'User Management', export:'Export Analysis',
+    'analytics-tab': 'Business Intelligence'
   };
   document.getElementById('page-title').textContent = titles[id] || id;
+  
+  // Custom Data Loading
+  if (id === 'analytics-tab') loadAnalytics();
+  if (id === 'requests') loadRequests();
 }
 
 // ── Modals ──
@@ -607,45 +692,122 @@ function openModal(id) { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 document.querySelectorAll('.modal-overlay').forEach(m => m.addEventListener('click', e => { if(e.target===m) m.classList.remove('open'); }));
 
-// ── Charts ──
+// ── Charts Setup ──
 const gold = '#c9a84c', goldDim = '#7a6230', green = '#4caf7d', red = '#e05c5c', blue = '#5b8dee';
 const gridColor = '#2a3045', textColor = '#7a8099';
 const base = { responsive:true, maintainAspectRatio:false, plugins:{legend:{labels:{color:textColor,font:{size:11}}}}, scales:{x:{grid:{color:gridColor},ticks:{color:textColor}},y:{grid:{color:gridColor},ticks:{color:textColor}}} };
 
-new Chart(document.getElementById('revenueChart'), {
-  type:'bar',
-  data:{labels:['Nov','Dec','Jan','Feb','Mar','Apr'],datasets:[
-    {label:'Revenue',data:[34,41,38,36,40,43],backgroundColor:gold+'88',borderColor:gold,borderWidth:1},
-    {label:'Cost',data:[23,28,26,24,27,28],backgroundColor:'#5b8dee44',borderColor:blue,borderWidth:1}
-  ]},
-  options:{...base, plugins:{legend:{labels:{color:textColor}}}}
-});
+let charts = {};
 
-new Chart(document.getElementById('categoryChart'), {
-  type:'doughnut',
-  data:{labels:['Cotton','Silk','Linen','Wool','Synthetic'],datasets:[{data:[38,21,18,13,10],backgroundColor:[gold,green,blue,'#a78bfa',red],borderWidth:0}]},
-  options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'right',labels:{color:textColor,font:{size:11}}}}}
-});
+function renderChart(id, type, data, extraOptions = {}) {
+  const canvas = document.getElementById(id);
+  if (!canvas) return;
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(canvas, { type, data, options: { ...base, ...extraOptions } });
+}
 
-new Chart(document.getElementById('marginChart'), {
-  type:'bar',
-  data:{labels:['Cotton','Silk','Linen','Wool','Synthetic'],datasets:[{label:'Margin %',data:[35,30,28,30,18],backgroundColor:[gold,green,blue,'#a78bfa',red],borderRadius:6}]},
-  options:{...base,indexAxis:'y', plugins:{legend:{display:false}}}
-});
+// ── Analytics (B2) ──
+async function loadAnalytics() {
+  try {
+    const res = await fetch('/api/owner/analytics', { headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token') } });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
 
-new Chart(document.getElementById('seasonalChart'), {
-  type:'line',
-  data:{labels:['Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar'],datasets:[
-    {label:'Profit (₹L)',data:[7.2,6.8,6.1,5.9,6.4,7.0,8.2,10.1,11.4,9.8,8.4,7.9],borderColor:gold,backgroundColor:gold+'22',fill:true,tension:0.4,pointBackgroundColor:gold}
-  ]},
-  options:{...base}
-});
+    if(data.revenue_trend) renderChart('chartRevenueTrend','line',{labels:data.revenue_trend.map(d=>d.month),datasets:[{label:'Revenue (₹)',data:data.revenue_trend.map(d=>d.revenue),borderColor:gold,tension:0.3}]});
+    if(data.top_products) renderChart('chartTopProducts','bar',{labels:data.top_products.map(d=>d.product_name),datasets:[{label:'Qty',data:data.top_products.map(d=>d.total_qty),backgroundColor:blue}]},{indexAxis:'y'});
+    if(data.order_status_dist) renderChart('chartOrderStatus','doughnut',{labels:data.order_status_dist.map(d=>d.status),datasets:[{data:data.order_status_dist.map(d=>d.count),backgroundColor:[green,gold,blue,red]}]});
+    
+    if(data.inventory_alerts) {
+       document.querySelector('#tableInventoryAlerts tbody').innerHTML = data.inventory_alerts.map(a => `<tr><td>${a.product_name}</td><td>${a.quantity}</td><td>${a.reorder_level}</td><td style="color:red">${a.shortage}</td></tr>`).join('');
+    }
+  } catch (err) { console.error(err); }
+}
 
-new Chart(document.getElementById('expenseChart'), {
-  type:'doughnut',
-  data:{labels:['Raw Material','Labour','Power','Transport','Admin'],datasets:[{data:[48,22,12,10,8],backgroundColor:[gold,green,blue,'#a78bfa',red],borderWidth:0}]},
-  options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'right',labels:{color:textColor,font:{size:11}}}}}
-});
+// ── Product Requests (New Wiring) ──
+async function loadRequests() {
+  try {
+    const res = await fetch('/api/owner/product-requests', { headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token') } });
+    const data = await res.json();
+    const container = document.getElementById('page-requests').querySelector('.card');
+    const header = container.querySelector('.card-header');
+    container.innerHTML = ''; container.appendChild(header);
+
+    if (data.length === 0) { container.innerHTML += '<p style="padding:20px;color:var(--text-muted)">No pending requests.</p>'; return; }
+
+    data.forEach(req => {
+      const div = document.createElement('div');
+      div.className = 'req-item';
+      div.innerHTML = `
+        <div class="req-item-header"><span class="req-name">${req.product_name}</span><span class="badge badge-yellow">Pending</span></div>
+        <div class="req-meta">Manager: ${req.manager_name} · Category: ${req.category} · ${new Date(req.created_at).toLocaleDateString()}</div>
+        <div style="font-size:13px;color:var(--text-muted);margin-bottom:10px;">"${req.demand_reason}"</div>
+        <div class="req-actions">
+          <button class="btn btn-gold" onclick="handleRequest(${req.request_id}, 'approved')">✓ Approve</button>
+          <button class="btn btn-danger" onclick="handleRequest(${req.request_id}, 'rejected')">✗ Reject</button>
+        </div>
+      `;
+      container.appendChild(div);
+    });
+  } catch (err) { console.error(err); }
+}
+
+async function handleRequest(id, status) {
+  const note = prompt('Add a note (optional):', 'Processed');
+  await fetch(`/api/owner/product-requests/${id}`, {
+    method: 'PATCH',
+    headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token'), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status, review_note: note })
+  });
+  loadRequests();
+}
+
+// ── PDF Export Analysis (D3) ──
+async function exportAnalysis() {
+  const btn = event.target;
+  btn.textContent = 'Generating PDF...';
+  try {
+    const res = await fetch('/api/owner/export/analysis', { headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token') } });
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `Analysis-${Date.now()}.pdf`;
+    document.body.appendChild(a); a.click(); a.remove();
+  } catch (err) { alert('PDF Export failed'); }
+  btn.innerHTML = '↓ Export as PDF Analysis';
+}
+
+// ── AI Assistant (C3) ──
+function toggleChat() { document.getElementById('chatPanel').classList.toggle('open'); }
+async function sendChat(e) {
+  e.preventDefault();
+  const input = document.getElementById('chatInput');
+  const question = input.value.trim();
+  if(!question) return;
+
+  const msgs = document.getElementById('chatMsgs');
+  msgs.innerHTML += `<div class="chat-msg user">${question}</div>`;
+  input.value = ''; msgs.scrollTop = msgs.scrollHeight;
+  document.getElementById('typingIndicator').style.display = 'block';
+
+  try {
+    const res = await fetch('/api/owner/rag', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('token') },
+      body: JSON.stringify({ question, history: [] })
+    });
+    const data = await res.json();
+    msgs.innerHTML += `<div class="chat-msg bot">${data.answer}</div>`;
+  } catch (err) { msgs.innerHTML += `<div class="chat-msg bot">Error connecting to AI</div>`; }
+  
+  document.getElementById('typingIndicator').style.display = 'none';
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+// Global Init
+window.onload = () => {
+  if(!localStorage.getItem('token')) window.location.href = 'login.html';
+  document.querySelector('.user-name').textContent = localStorage.getItem('userName');
+};
 </script>
 </body>
 </html>

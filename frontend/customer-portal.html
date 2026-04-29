@@ -386,7 +386,7 @@
     <div class="form-group"><label class="form-label">Required By Date</label><input type="date" class="form-control"></div>
     <div class="form-group"><label class="form-label">Delivery Address</label><textarea class="form-control" rows="2" placeholder="Delivery address...">Blue Star Exports, 14 Commerce Road, Mumbai - 400001</textarea></div>
     <div class="form-group"><label class="form-label">Special Instructions (Optional)</label><input class="form-control" placeholder="e.g. Please pack separately by colour"></div>
-    <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('newOrderModal')">Cancel</button><button class="btn btn-accent" onclick="closeModal('newOrderModal')">Submit Order →</button></div>
+    <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('newOrderModal')">Cancel</button><button class="btn btn-accent" onclick="placeOrder()">Submit Order →</button></div>
   </div>
 </div>
 
@@ -400,14 +400,113 @@
 </div>
 
 <script>
+// --- Auth & Profile ---
+const userName = localStorage.getItem('companyName') || 'Valued Customer';
+document.querySelector('.user-name').textContent = userName;
+document.querySelector('.welcome-text h2').textContent = `Welcome back, ${userName}`;
+
+// --- Navigation ---
 function showPage(id, el) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.getElementById('page-' + id).classList.add('active');
-  if (el) { document.querySelectorAll('.topnav-link').forEach(n => n.classList.remove('active')); el.classList.add('active'); }
+  if (el) { 
+    document.querySelectorAll('.topnav-link').forEach(n => n.classList.remove('active')); 
+    el.classList.add('active'); 
+  }
+  if (id === 'dashboard') loadOrders();
+  if (id === 'catalogue') loadCatalogue();
 }
+
 function openModal(id) { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 document.querySelectorAll('.modal-overlay').forEach(m => m.addEventListener('click', e => { if(e.target===m) m.classList.remove('open'); }));
+
+// --- Orders & API ---
+async function loadOrders() {
+  try {
+    const res = await fetch('/api/customer/orders', {
+      headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token') }
+    });
+    const data = await res.json();
+    const tbody = document.querySelector('#page-dashboard table tbody');
+    tbody.innerHTML = data.map(o => `
+      <tr>
+        <td>#ORD-${o.order_id}</td>
+        <td>${o.product_name}</td>
+        <td>${o.quantity} ${o.unit_type || ''}</td>
+        <td>₹${o.total_amount.toLocaleString()}</td>
+        <td>${new Date(o.order_date).toLocaleDateString()}</td>
+        <td><span class="badge badge-${o.status === 'delivered' ? 'green' : 'yellow'}">${o.status}</span></td>
+        <td><button class="btn btn-outline" style="padding:4px 10px;font-size:12px" onclick="trackOrder(${o.order_id})">Track</button></td>
+      </tr>
+    `).join('');
+  } catch (err) { console.error('Failed to load orders', err); }
+}
+
+async function loadCatalogue() {
+  try {
+    const res = await fetch('/api/customer/catalogue', {
+      headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token') }
+    });
+    const data = await res.json();
+    const grid = document.querySelector('.cat-grid');
+    grid.innerHTML = data.map(p => `
+      <div class="cat-card">
+        <div class="cat-img">${p.category === 'Silk' ? '🪷' : '🧵'}</div>
+        <div class="cat-body">
+          <div class="cat-name">${p.product_name}</div>
+          <div class="cat-price">₹${p.unit_price} / ${p.unit_type} · ${p.colour || ''}</div>
+          <div class="${p.available ? 'cat-available' : 'cat-unavailable'}">${p.available ? '✓ Available' : '⚠ Out of Stock'}</div>
+          ${p.available ? `<button class="btn btn-accent" style="width:100%;justify-content:center;margin-top:10px;padding:8px" onclick="prepareOrder(${p.product_id}, '${p.product_name}')">Order Now</button>` : ''}
+        </div>
+      </div>
+    `).join('');
+
+    // Also update modal select
+    document.querySelector('#newOrderModal select').innerHTML = data.map(p => `<option value="${p.product_id}">${p.product_name}</option>`).join('');
+  } catch (err) { console.error('Failed to load catalogue', err); }
+}
+
+function prepareOrder(id, name) {
+  document.querySelector('#newOrderModal select').value = id;
+  openModal('newOrderModal');
+}
+
+async function placeOrder() {
+  const product_id = document.querySelector('#newOrderModal select').value;
+  const quantity = document.querySelector('#newOrderModal input[placeholder="e.g. 500"]').value;
+  const expected_date = document.querySelector('#newOrderModal input[type="date"]').value;
+  
+  if(!quantity || !expected_date) return alert('Please fill all fields');
+
+  try {
+    const res = await fetch('/api/customer/orders', {
+      method: 'POST',
+      headers: { 
+        'Authorization': 'Bearer ' + localStorage.getItem('token'),
+        'Content-Type': 'application/json' 
+      },
+      body: JSON.stringify({ product_id, quantity, expected_date })
+    });
+    if (res.ok) {
+      alert('Order placed successfully!');
+      closeModal('newOrderModal');
+      loadOrders();
+    } else {
+      const err = await res.json();
+      alert('Order failed: ' + err.error);
+    }
+  } catch (err) { alert('Network error'); }
+}
+
+function trackOrder(id) {
+  localStorage.setItem('trackOrderId', id);
+  showPage('track');
+  // Simple tracking logic would go here
+}
+
+// Initial Load
+window.onload = loadOrders;
 </script>
 </body>
 </html>

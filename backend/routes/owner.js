@@ -46,6 +46,22 @@ router.get('/payroll', async (req, res) => {
   res.json(rows);
 });
 
+// POST /api/owner/employees — add new employee
+router.post('/employees', async (req, res) => {
+  const { name, department, role, salary } = req.body;
+  if (!name || !role || !salary) return res.status(400).json({ error: 'Name, role, and salary are required' });
+  try {
+    const [result] = await db.execute(
+      'INSERT INTO employees (name, department, role, salary, status) VALUES (?, ?, ?, ?, "active")',
+      [name, department || 'General', role, salary]
+    );
+    await logAction(req, 'EMPLOYEE_ADDED', 'employees', result.insertId, { name, salary });
+    res.status(201).json({ success: true, employee_id: result.insertId });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET /api/owner/product-requests — pending requests from managers
 router.get('/product-requests', async (req, res) => {
   const [rows] = await db.execute(`

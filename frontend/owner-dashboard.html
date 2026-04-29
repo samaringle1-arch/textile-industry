@@ -384,17 +384,10 @@
         <div class="stat-card"><div class="stat-label">Highest Salary</div><div class="stat-value">₹85,000</div><div class="stat-sub" style="color:var(--text-muted)">Production Head</div></div>
       </div>
       <div class="card">
-        <div class="card-header"><span class="card-title">Employee Payroll — April 2025</span><button class="btn btn-gold" onclick="openModal('addEmpModal')">+ Add Employee</button></div>
+        <div class="card-header"><span class="card-title">Employee Payroll</span><button class="btn btn-gold" onclick="openModal('addEmpModal')">+ Add Employee</button></div>
         <table>
           <thead><tr><th>Employee</th><th>Department</th><th>Designation</th><th>Salary</th><th>Status</th></tr></thead>
-          <tbody>
-            <tr><td>Arjun Mehta</td><td>Production</td><td>Head</td><td>₹85,000</td><td><span class="badge badge-green">Paid</span></td></tr>
-            <tr><td>Priya Nair</td><td>Quality Control</td><td>Manager</td><td>₹62,000</td><td><span class="badge badge-green">Paid</span></td></tr>
-            <tr><td>Suresh Babu</td><td>Weaving</td><td>Senior Operator</td><td>₹42,000</td><td><span class="badge badge-yellow">Pending</span></td></tr>
-            <tr><td>Deepa Singh</td><td>Design</td><td>Lead Designer</td><td>₹58,000</td><td><span class="badge badge-yellow">Pending</span></td></tr>
-            <tr><td>Ravi Gupta</td><td>Logistics</td><td>Supervisor</td><td>₹38,000</td><td><span class="badge badge-yellow">Pending</span></td></tr>
-            <tr><td>Anita Sharma</td><td>Accounts</td><td>Accountant</td><td>₹46,000</td><td><span class="badge badge-green">Paid</span></td></tr>
-          </tbody>
+          <tbody id="payrollTableBody"></tbody>
         </table>
       </div>
     </div>
@@ -658,6 +651,17 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="addEmpModal">
+  <div class="modal">
+    <div class="modal-title">Add New Employee</div>
+    <div class="form-group"><label class="form-label">Full Name</label><input class="form-control" id="empName" placeholder="e.g. Vikram Singh"></div>
+    <div class="form-group"><label class="form-label">Department</label><select class="form-control" id="empDept"><option>Production</option><option>Quality Control</option><option>Weaving</option><option>Design</option><option>Logistics</option><option>Accounts</option><option>Sales</option></select></div>
+    <div class="form-group"><label class="form-label">Designation / Role</label><input class="form-control" id="empRole" placeholder="e.g. Senior Operator"></div>
+    <div class="form-group"><label class="form-label">Monthly Salary (₹)</label><input class="form-control" id="empSalary" type="number" placeholder="e.g. 35000"></div>
+    <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('addEmpModal')">Cancel</button><button class="btn btn-gold" onclick="addEmployee()">Add Employee</button></div>
+  </div>
+</div>
+
 <script>
 // ── Navigation ──
 function showPage(id, el) {
@@ -680,6 +684,7 @@ function showPage(id, el) {
   if (id === 'analytics-tab') loadAnalytics();
   if (id === 'requests') loadRequests();
   if (id === 'users') loadUsers();
+  if (id === 'payroll') loadPayroll();
 }
 
 // ── Modals ──
@@ -841,6 +846,44 @@ async function loadDashboardStats() {
     if (cards[2]) cards[2].textContent = d.activeOrders || 0;
     if (cards[3]) cards[3].textContent = '₹' + ((d.payroll || 0) / 100000).toFixed(1) + 'L';
   } catch (err) { console.error('Dashboard stats error:', err); }
+}
+
+// ── Payroll ──
+async function loadPayroll() {
+  try {
+    const res = await fetch('/api/owner/payroll', { headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token') } });
+    const employees = await res.json();
+    const tbody = document.getElementById('payrollTableBody');
+    tbody.innerHTML = employees.map(e => {
+      return `<tr><td>${e.name}</td><td>${e.department || '-'}</td><td>${e.role}</td><td>₹${Number(e.salary).toLocaleString('en-IN')}</td><td><span class="badge badge-${e.status === 'active' ? 'green' : 'red'}">${e.status}</span></td></tr>`;
+    }).join('');
+    // Update payroll stats
+    const total = employees.reduce((s, e) => s + Number(e.salary), 0);
+    const statCards = document.querySelectorAll('#page-payroll .stat-card .stat-value');
+    if (statCards[0]) statCards[0].textContent = '₹' + (total / 100000).toFixed(1) + 'L';
+  } catch (err) { console.error('loadPayroll failed:', err); }
+}
+
+async function addEmployee() {
+  const name = document.getElementById('empName').value.trim();
+  const department = document.getElementById('empDept').value;
+  const role = document.getElementById('empRole').value.trim();
+  const salary = document.getElementById('empSalary').value;
+  if (!name || !role || !salary) return alert('Please fill all fields');
+  try {
+    const res = await fetch('/api/owner/employees', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token'), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, department, role, salary: Number(salary) })
+    });
+    if (res.ok) {
+      closeModal('addEmpModal');
+      document.getElementById('empName').value = '';
+      document.getElementById('empRole').value = '';
+      document.getElementById('empSalary').value = '';
+      loadPayroll();
+    } else { alert('Failed to add employee'); }
+  } catch (err) { alert('Network error'); }
 }
 
 // Global Init

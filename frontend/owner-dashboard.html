@@ -486,13 +486,7 @@
         <div class="card-header"><span class="card-title">All Users</span><button class="btn btn-gold" onclick="openModal('addUserModal')">+ Add User</button></div>
         <table>
           <thead><tr><th>User</th><th>Email</th><th>Role</th><th>Status</th><th>Last Login</th><th>Actions</th></tr></thead>
-          <tbody>
-            <tr><td><div style="display:flex;align-items:center;gap:8px"><div class="user-avatar-sm">AS</div>Amit Sharma</div></td><td>amit@textileos.in</td><td><span class="badge badge-blue">Manager</span></td><td><span class="badge badge-green">Active</span></td><td>24 Apr</td><td><button class="btn btn-outline" style="padding:4px 10px;font-size:12px">Suspend</button></td></tr>
-            <tr><td><div style="display:flex;align-items:center;gap:8px"><div class="user-avatar-sm">SR</div>Sunita Rao</div></td><td>sunita@textileos.in</td><td><span class="badge badge-blue">Manager</span></td><td><span class="badge badge-green">Active</span></td><td>23 Apr</td><td><button class="btn btn-outline" style="padding:4px 10px;font-size:12px">Suspend</button></td></tr>
-            <tr><td><div style="display:flex;align-items:center;gap:8px"><div class="user-avatar-sm">BT</div>Blue Star Trades</div></td><td>orders@bluestar.com</td><td><span class="badge badge-yellow">Customer</span></td><td><span class="badge badge-green">Active</span></td><td>24 Apr</td><td><button class="btn btn-danger" style="padding:4px 10px;font-size:12px" onclick="openModal('deleteUserModal')">Remove</button></td></tr>
-            <tr><td><div style="display:flex;align-items:center;gap:8px"><div class="user-avatar-sm">MF</div>Meera Fabrics</div></td><td>meera@meerafab.in</td><td><span class="badge badge-yellow">Customer</span></td><td><span class="badge badge-green">Active</span></td><td>22 Apr</td><td><button class="btn btn-danger" style="padding:4px 10px;font-size:12px" onclick="openModal('deleteUserModal')">Remove</button></td></tr>
-            <tr><td><div style="display:flex;align-items:center;gap:8px"><div class="user-avatar-sm">KS</div>Kaveri Stores</div></td><td>buy@kaveri.com</td><td><span class="badge badge-yellow">Customer</span></td><td><span class="badge badge-red">Suspended</span></td><td>10 Apr</td><td><button class="btn btn-outline" style="padding:4px 10px;font-size:12px">Reactivate</button></td></tr>
-          </tbody>
+          <tbody id="usersTableBody"></tbody>
         </table>
       </div>
     </div>
@@ -526,7 +520,7 @@
                 <div><div class="export-label">Include Payroll Impact</div><div class="export-desc">Labour cost contribution to margin</div></div>
                 <input type="checkbox" style="accent-color:var(--gold);width:16px;height:16px">
               </div>
-              <button class="btn btn-gold" style="width:100%;justify-content:center;margin-top:16px">↓ Export as PDF Analysis</button>
+              <button class="btn btn-gold" style="width:100%;justify-content:center;margin-top:16px" onclick="exportAnalysis()">↓ Export as PDF Analysis</button>
             </div>
           </div>
         </div>
@@ -685,6 +679,7 @@ function showPage(id, el) {
   // Custom Data Loading
   if (id === 'analytics-tab') loadAnalytics();
   if (id === 'requests') loadRequests();
+  if (id === 'users') loadUsers();
 }
 
 // ── Modals ──
@@ -803,10 +798,56 @@ async function sendChat(e) {
   msgs.scrollTop = msgs.scrollHeight;
 }
 
+// ── User Management ──
+async function loadUsers() {
+  try {
+    const res = await fetch('/api/owner/users', { headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token') } });
+    const users = await res.json();
+    const tbody = document.getElementById('usersTableBody');
+    tbody.innerHTML = users.map(u => {
+      const initials = u.name.split(' ').map(w => w[0]).join('').substring(0,2).toUpperCase();
+      const roleBadge = u.role === 'owner' ? 'gold' : u.role === 'manager' ? 'blue' : 'yellow';
+      const statusBadge = u.status === 'active' ? 'green' : 'red';
+      const login = u.last_login ? new Date(u.last_login).toLocaleDateString('en-IN',{day:'numeric',month:'short'}) : 'Never';
+      let actionBtn = '';
+      if (u.role !== 'owner') {
+        if (u.status === 'active') actionBtn = `<button class="btn btn-outline" style="padding:4px 10px;font-size:12px" onclick="changeUserStatus(${u.user_id},'suspended')">Suspend</button>`;
+        else actionBtn = `<button class="btn btn-gold" style="padding:4px 10px;font-size:12px" onclick="changeUserStatus(${u.user_id},'active')">Reactivate</button>`;
+      }
+      return `<tr><td><div style="display:flex;align-items:center;gap:8px"><div class="user-avatar-sm">${initials}</div>${u.name}</div></td><td>${u.email}</td><td><span class="badge badge-${roleBadge}">${u.role}</span></td><td><span class="badge badge-${statusBadge}">${u.status}</span></td><td>${login}</td><td>${actionBtn}</td></tr>`;
+    }).join('');
+  } catch (err) { console.error('loadUsers failed:', err); }
+}
+
+async function changeUserStatus(userId, newStatus) {
+  if (!confirm(`Change user status to "${newStatus}"?`)) return;
+  try {
+    await fetch(`/api/owner/users/${userId}/status`, {
+      method: 'PATCH',
+      headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token'), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: newStatus })
+    });
+    loadUsers();
+  } catch (err) { alert('Failed to update user'); }
+}
+
+// ── Dashboard Stats (live from API) ──
+async function loadDashboardStats() {
+  try {
+    const res = await fetch('/api/owner/dashboard', { headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token') } });
+    const d = await res.json();
+    const cards = document.querySelectorAll('#page-dashboard .stat-card .stat-value');
+    if (cards[0]) cards[0].textContent = '₹' + ((d.revenue || 0) / 100000).toFixed(1) + 'L';
+    if (cards[2]) cards[2].textContent = d.activeOrders || 0;
+    if (cards[3]) cards[3].textContent = '₹' + ((d.payroll || 0) / 100000).toFixed(1) + 'L';
+  } catch (err) { console.error('Dashboard stats error:', err); }
+}
+
 // Global Init
 window.onload = () => {
   if(!localStorage.getItem('token')) window.location.href = 'login.html';
   document.querySelector('.user-name').textContent = localStorage.getItem('userName');
+  loadDashboardStats();
 };
 </script>
 </body>

@@ -1,9 +1,15 @@
 const db = require('../config/mysql');
-const { GoogleGenerativeAI } = require("@google/generative-ai");
 
-// Initialize Gemini AI
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+let model = null;
+try {
+  const { GoogleGenerativeAI } = require("@google/generative-ai");
+  if (process.env.GEMINI_API_KEY) {
+    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+    model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+  }
+} catch (err) {
+  console.warn('Gemini AI not available:', err.message);
+}
 
 /**
  * Builds a text summary of live business data for AI context
@@ -33,15 +39,14 @@ async function buildContext() {
     const [statuses] = await db.execute(`
       SELECT status, COUNT(*) as count 
       FROM orders 
-      WHERE created_at >= DATE_FORMAT(NOW(), '%Y-%m-01')
       GROUP BY status
     `);
 
     let context = "BUSINESS CONTEXT:\n";
     context += `Revenue this month: ₹${(revenue[0]?.total || 0).toLocaleString('en-IN')}\n`;
-    context += `Top 5 Products this month: ${topProducts.map(p => `${p.product_name} (${p.qty})`).join(', ')}\n`;
-    context += `Inventory Alerts (Low Stock): ${alerts.map(a => `${a.product_name} (Stock: ${a.quantity}, Reorder: ${a.reorder_level})`).join(', ') || 'None'}\n`;
-    context += `Order Statuses this month (count): ${statuses.map(s => `${s.status}: ${s.count}`).join(', ')}\n`;
+    context += `Top Products: ${topProducts.map(p => `${p.product_name} (${p.qty})`).join(', ') || 'No data yet'}\n`;
+    context += `Inventory Alerts: ${alerts.map(a => `${a.product_name} (Stock: ${a.quantity}, Min: ${a.reorder_level})`).join(', ') || 'None'}\n`;
+    context += `Order Status: ${statuses.map(s => `${s.status}: ${s.count}`).join(', ')}\n`;
 
     return context;
   } catch (err) {
@@ -51,30 +56,44 @@ async function buildContext() {
 }
 
 /**
- * Ask Gemini about business data using RAG
+ * Ask Gemini about business data using RAG.
+ * Falls back to a context-based summary if Gemini is unavailable.
  */
 async function askRAG(userQuestion, history = []) {
   const context = await buildContext();
-  
-  const systemPrompt = `You are a business intelligence assistant for TextileOS. Use the following live database context to answer the owner's question accurately. Context:\n${context}\nBe concise and use Indian Rupee (₹) for currency.`;
 
-  // Filter history to Gemini format { role: 'user' | 'model', parts: [{ text: string }] }
-  const chatHistory = history.map(h => ({
-    role: h.role === 'user' ? 'user' : 'model',
-    parts: [{ text: h.content }]
-  }));
+  // If Gemini API is not configured, return context summary as fallback
+  if (!model) {
+    return { 
+      answer: `AI is running in offline mode (no Gemini API key configured). Here is your current business data:\n\n${context}\n\nTo enable AI-powered answers, add a valid GEMINI_API_KEY to your .env file.`
+    };
+  }
 
-  const chat = model.startChat({
-    history: chatHistory,
-    systemInstruction: {
-      parts: [{ text: systemPrompt }]
-    }
-  });
+  try {
+    const systemPrompt = `You are a business intelligence assistant for TextileOS, a textile factory management system. Use the following live database context to answer the owner's question accurately. Context:\n${context}\nBe concise, use Indian Rupee (₹) for currency, and speak as a helpful business advisor.`;
 
-  const result = await chat.sendMessage(userQuestion);
-  const response = await result.response;
-  
-  return { answer: response.text() };
+    const chatHistory = history.map(h => ({
+      role: h.role === 'user' ? 'user' : 'model',
+      parts: [{ text: h.content }]
+    }));
+
+    const chat = model.startChat({
+      history: chatHistory,
+      systemInstruction: {
+        parts: [{ text: systemPrompt }]
+      }
+    });
+
+    const result = await chat.sendMessage(userQuestion);
+    const response = await result.response;
+    
+    return { answer: response.text() };
+  } catch (err) {
+    console.error('Gemini RAG error:', err.message);
+    return { 
+      answer: `I couldn't process your question right now. Here is the latest business summary:\n\n${context}`
+    };
+  }
 }
 
 module.exports = { buildContext, askRAG };

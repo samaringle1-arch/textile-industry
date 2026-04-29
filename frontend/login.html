@@ -186,15 +186,39 @@ function fillDemo(email, pass) {
   document.getElementById('errorMsg').classList.remove('show');
 }
 
-function doLogin() {
+async function doLogin() {
   const email = document.getElementById('emailInput').value.trim();
-  const pass  = document.getElementById('passInput').value;
-  const user  = DEMO[email];
-  if (user && user.pass === pass) {
-    // In production: call POST /api/auth/login → get JWT → store in memory/httpOnly cookie
-    window.location.href = user.file;
-  } else {
-    document.getElementById('errorMsg').classList.add('show');
+  const password  = document.getElementById('passInput').value;
+  const errorDiv = document.getElementById('errorMsg');
+  
+  if (!email || !password) return;
+
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password })
+    });
+    
+    const data = await res.json();
+    
+    if (res.ok) {
+      // Store token for API calls
+      localStorage.setItem('token', data.token);
+      localStorage.setItem('userRole', data.role);
+      localStorage.setItem('userName', data.name);
+      
+      // Redirect based on role
+      if (data.role === 'owner') window.location.href = 'owner-dashboard.html';
+      else if (data.role === 'manager') window.location.href = 'manager-dashboard.html';
+      else window.location.href = 'customer-portal.html';
+    } else {
+      errorDiv.textContent = data.error || 'Invalid credentials';
+      errorDiv.classList.add('show');
+    }
+  } catch (err) {
+    errorDiv.textContent = 'Server is currently offline. Please try again later.';
+    errorDiv.classList.add('show');
   }
 }
 

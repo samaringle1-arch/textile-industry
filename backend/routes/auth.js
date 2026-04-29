@@ -1,8 +1,10 @@
-const express  = require('express');
-const bcrypt   = require('bcryptjs');
-const jwt      = require('jsonwebtoken');
-const db       = require('../config/mysql');
-const router   = express.Router();
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const db = require('../config/mysql');
+const { authenticate, requireRole } = require('../middleware/auth');
+const { logAction } = require('../middleware/logger');
+const router = express.Router();
 
 // POST /api/auth/login
 router.post('/login', async (req, res) => {
@@ -28,6 +30,10 @@ router.post('/login', async (req, res) => {
       { expiresIn: '8h' }
     );
 
+    // Add req.user mock for logAction since it's not yet in req
+    req.user = { user_id: user.user_id, role: user.role, name: user.name };
+    await logAction(req, 'LOGIN_SUCCESS', 'users', user.user_id, { email: user.email });
+
     res.json({ token, role: user.role, name: user.name });
   } catch (err) {
     res.status(500).json({ error: 'Server error' });
@@ -37,8 +43,8 @@ router.post('/login', async (req, res) => {
 // Seed route — run ONCE then delete this
 router.post('/seed-passwords', async (req, res) => {
   const users = [
-    { email: 'owner@textileos.in',  pass: 'owner123' },
-    { email: 'amit@textileos.in',   pass: 'manager123' },
+    { email: 'owner@textileos.in', pass: 'owner1234' },
+    { email: 'amit@textileos.in', pass: 'manager123' },
     { email: 'orders@bluestar.com', pass: 'customer123' },
   ];
   for (const u of users) {

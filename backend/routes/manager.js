@@ -3,6 +3,8 @@ const multer   = require('multer');
 const path     = require('path');
 const db       = require('../config/mysql');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { logAction } = require('../middleware/logger');
+const htmlPdfNode = require('html-pdf-node');
 const router   = express.Router();
 
 router.use(authenticate, requireRole('owner','manager'));
@@ -27,8 +29,23 @@ router.get('/orders', async (req, res) => {
 // PATCH /api/manager/orders/:id/status
 router.patch('/orders/:id/status', async (req, res) => {
   const { status } = req.body;
-  await db.execute('UPDATE orders SET status=? WHERE order_id=?', [status, req.params.id]);
-  res.json({ success: true });
+  const orderId = parseInt(req.params.id);
+
+  try {
+    // Before updating, fetch the old status
+    const [oldRows] = await db.execute('SELECT status FROM orders WHERE order_id = ?', [orderId]);
+    const old = oldRows[0];
+
+    // Update the status
+    await db.execute('UPDATE orders SET status=? WHERE order_id=?', [status, orderId]);
+
+    // Log the change
+    await logAction(req, 'ORDER_STATUS_CHANGED', 'orders', orderId, { from: old?.status, to: status });
+
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // GET /api/manager/inventory — NO cost_price exposed
@@ -88,63 +105,74 @@ router.post('/products/:id/image', upload.single('image'), async (req, res) => {
 router.post('/export/brochure', async (req, res) => {
   const { category, product_ids, title } = req.body;
 
-  // Get products with primary images (no cost_price, no stock quantity numbers)
-  const [products] = await db.execute(`
-    SELECT p.product_name, p.category, p.colour, p.unit_price, p.unit_type,
-           pi.image_url,
-           (i.quantity > i.reorder_level) as available
-    FROM products p
-    LEFT JOIN product_images pi ON p.product_id = pi.product_id AND pi.is_primary = TRUE
-    LEFT JOIN inventory i ON p.product_id = i.product_id
-    WHERE p.product_id IN (${product_ids.map(()=>'?').join(',')})
-  `, product_ids);
+  if (!product_ids || !Array.isArray(product_ids) || product_ids.length === 0) {
+    return res.status(400).json({ error: 'product_ids array is required and cannot be empty' });
+  }
 
-  // Build HTML for PDF
-  const html = `<!DOCTYPE html><html><head>
-    <style>
-      body { font-family: 'Helvetica', sans-serif; padding: 40px; color: #1a2340; }
-      h1 { font-size: 28px; color: #3a5bd9; border-bottom: 3px solid #3a5bd9; padding-bottom: 10px; }
-      .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; margin-top: 20px; }
-      .card { border: 1px solid #dde3f0; border-radius: 10px; overflow: hidden; }
-      .card img { width: 100%; height: 120px; object-fit: cover; background: #f0f4ff; }
-      .card-body { padding: 12px; }
-      .name { font-weight: bold; font-size: 14px; }
-      .price { color: #3a5bd9; font-size: 13px; margin-top: 4px; }
-      .avail { font-size: 11px; color: #22c55e; margin-top: 4px; }
-      .footer { margin-top: 40px; font-size: 11px; color: #8a909c; text-align: center; }
-    </style></head><body>
-    <h1>${title || 'Product Catalogue'}</h1>
-    <div class="grid">
-      ${products.map(p => `
-        <div class="card">
-          ${p.image_url ? `<img src="${p.image_url}" alt="${p.product_name}">` : '<div style="height:120px;background:#f0f4ff;display:flex;align-items:center;justify-content:center;font-size:32px">🧵</div>'}
-          <div class="card-body">
-            <div class="name">${p.product_name}</div>
-            <div class="price">₹${p.unit_price} / ${p.unit_type}</div>
-            <div style="font-size:11px;color:#6b7a99">${p.colour || ''}</div>
-            <div class="avail">${p.available ? '✓ Available' : '⚠ Limited'}</div>
-          </div>
-        </div>`).join('')}
-    </div>
-    <div class="footer">TextileOS · Generated ${new Date().toLocaleDateString('en-IN')}</div>
-  </body></html>`;
+  try {
+    // Get products with primary images
+    const [products] = await db.execute(`
+      SELECT p.product_name, p.category, p.colour, p.unit_price, p.unit_type,
+             pi.image_url,
+             (i.quantity > i.reorder_level) AS available
+      FROM products p
+      LEFT JOIN product_images pi ON p.product_id = pi.product_id AND pi.is_primary = 1
+      LEFT JOIN inventory i ON p.product_id = i.product_id
+      WHERE p.product_id IN (${product_ids.map(() => '?').join(',')}) AND p.is_active = TRUE
+    `, product_ids);
 
-  // Use Puppeteer to render as PDF
-  const puppeteer = require('puppeteer');
-  const browser   = await puppeteer.launch({ args: ['--no-sandbox'] });
-  const page      = await browser.newPage();
-  await page.setContent(html, { waitUntil: 'networkidle0' });
-  const pdf = await page.pdf({ format: 'A4', printBackground: true });
-  await browser.close();
+    // Build HTML for PDF
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <style>
+          body { font-family: 'Helvetica', sans-serif; padding: 40px; color: #1a2340; }
+          h1 { font-size: 28px; color: #3a5bd9; border-bottom: 3px solid #3a5bd9; padding-bottom: 10px; }
+          .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; margin-top: 20px; }
+          .card { border: 1px solid #dde3f0; border-radius: 10px; overflow: hidden; page-break-inside: avoid; }
+          .card img { width: 100%; height: 120px; object-fit: cover; background: #f0f4ff; }
+          .card-body { padding: 12px; }
+          .name { font-weight: bold; font-size: 14px; }
+          .price { color: #3a5bd9; font-size: 13px; margin-top: 4px; }
+          .avail { font-size: 11px; color: #22c55e; margin-top: 4px; }
+          .footer { margin-top: 40px; font-size: 11px; color: #8a909c; text-align: center; }
+        </style>
+      </head>
+      <body>
+        <h1>${title || 'Product Catalogue'}</h1>
+        <div class="grid">
+          ${products.map(p => `
+            <div class="card">
+              ${p.image_url ? `<img src="${p.image_url}" alt="${p.product_name}">` : '<div style="height:120px;background:#f0f4ff;display:flex;align-items:center;justify-content:center;font-size:32px">🧵</div>'}
+              <div class="card-body">
+                <div class="name">${p.product_name}</div>
+                <div class="price">₹${p.unit_price} / ${p.unit_type}</div>
+                <div style="font-size:11px;color:#6b7a99">${p.colour || ''}</div>
+                <div class="avail">${p.available ? '✓ Available' : '⚠ Limited'}</div>
+              </div>
+            </div>`).join('')}
+        </div>
+        <div class="footer">TextileOS · Generated ${new Date().toLocaleDateString('en-IN')}</div>
+      </body>
+      </html>
+    `;
 
-  // Log the export
-  await db.execute(
-    'INSERT INTO export_logs (exported_by, role, export_type, category) VALUES (?,?,?,?)',
-    [req.user.user_id, req.user.role, 'brochure', category || 'all']
-  );
+    const file = { content: html };
+    const options = { format: 'A4' };
+    const pdfBuffer = await htmlPdfNode.generatePdf(file, options);
 
-  res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="brochure.pdf"' });
-  res.send(pdf);
+    // Log the export
+    await logAction(req, 'BROCHURE_EXPORTED', 'products', null, { product_count: products.length, category });
+
+    res.set({ 
+      'Content-Type': 'application/pdf', 
+      'Content-Disposition': `attachment; filename=TextileOS-Brochure-${Date.now()}.pdf` 
+    });
+    res.send(pdfBuffer);
+  } catch (err) {
+    res.status(500).json({ error: 'PDF generation failed. Check html-pdf-node is installed.' });
+  }
 });
 
 module.exports = router;

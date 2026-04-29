@@ -331,7 +331,7 @@
           <div class="form-group"><label class="form-label">Suggested Price Range (₹/unit)</label><div style="display:flex;gap:8px"><input class="form-control" placeholder="Min e.g. 280"><input class="form-control" placeholder="Max e.g. 350"></div></div>
           <div class="form-group"><label class="form-label">Unit Type</label><select class="form-control"><option>Per metre</option><option>Per piece</option><option>Per kg</option></select></div>
           <div class="form-group"><label class="form-label">Demand Reason (Why should we stock this?)</label><textarea class="form-control" rows="4" placeholder="Explain market demand, customer requests, competitor analysis..."></textarea></div>
-          <button class="btn btn-blue" style="width:100%;justify-content:center" onclick="openModal('successModal')">Submit Request to Owner →</button>
+          <button class="btn btn-blue" style="width:100%;justify-content:center" onclick="submitProductRequest()">Submit Request to Owner →</button>
         </div>
         <div class="card">
           <div class="card-header"><span class="card-title">My Past Requests</span></div>
@@ -431,7 +431,7 @@
             <input class="form-control" value="Premium Textiles — Spring/Summer 2025 Collection">
           </div>
           <div style="padding-top:18px">
-            <button class="btn btn-blue" onclick="openModal('brochureModal')">↓ Export Brochure PDF</button>
+            <button class="btn btn-blue" onclick="exportBrochure()">↓ Export Brochure PDF</button>
           </div>
         </div>
       </div>
@@ -500,24 +500,141 @@
 </div>
 
 <script>
+// --- Auth & Navigation ---
+const userName = localStorage.getItem('userName') || 'Manager';
+document.querySelector('.user-name').textContent = userName;
+
 function showPage(id, el) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.getElementById('page-' + id).classList.add('active');
   if (el) { document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active')); el.classList.add('active'); }
   const titles = { dashboard:'Dashboard', orders:'Orders', inventory:'Inventory', suppliers:'Suppliers', products:'Products', request:'Request New Product', brochure:'Export Brochure' };
   document.getElementById('page-title').textContent = titles[id] || id;
+
+  if (id === 'orders') loadOrders();
+  if (id === 'inventory') loadInventory();
 }
+
 function openModal(id) { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 document.querySelectorAll('.modal-overlay').forEach(m => m.addEventListener('click', e => { if(e.target===m) m.classList.remove('open'); }));
 
-const tc = '#6b7a99', gc = '#dde3f0';
-const baseOpts = { responsive:true, maintainAspectRatio:false, plugins:{legend:{labels:{color:tc,font:{size:11}}}}, scales:{x:{grid:{color:gc},ticks:{color:tc}},y:{grid:{color:gc},ticks:{color:tc}}} };
+// --- Orders Logic ---
+async function loadOrders() {
+  try {
+    const res = await fetch('/api/manager/orders', {
+      headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token') }
+    });
+    const data = await res.json();
+    const tbody = document.querySelector('#page-orders table tbody');
+    tbody.innerHTML = data.map(o => `
+      <tr>
+        <td>#ORD-${o.order_id}</td>
+        <td>${o.customer_name}</td>
+        <td>${o.status}</td>
+        <td>₹${o.total_amount.toLocaleString()}</td>
+        <td>${new Date(o.order_date).toLocaleDateString()}</td>
+        <td><span class="badge badge-${o.status === 'delivered' ? 'green' : 'yellow'}">${o.status}</span></td>
+        <td>
+           <select class="form-control" style="width:auto;padding:4px" onchange="updateStatus(${o.order_id}, this.value)">
+             <option value="pending" ${o.status === 'pending' ? 'selected' : ''}>Pending</option>
+             <option value="processing" ${o.status === 'processing' ? 'selected' : ''}>Processing</option>
+             <option value="shipped" ${o.status === 'shipped' ? 'selected' : ''}>Shipped</option>
+             <option value="delivered" ${o.status === 'delivered' ? 'selected' : ''}>Delivered</option>
+           </select>
+        </td>
+      </tr>
+    `).join('');
+  } catch (err) { console.error(err); }
+}
 
+async function updateStatus(id, status) {
+  try {
+    const res = await fetch(`/api/manager/orders/${id}/status`, {
+      method: 'PATCH',
+      headers: { 
+        'Authorization': 'Bearer ' + localStorage.getItem('token'),
+        'Content-Type': 'application/json' 
+      },
+      body: JSON.stringify({ status })
+    });
+    if (res.ok) alert('Status updated!');
+  } catch (err) { alert('Update failed'); }
+}
+
+// --- Brochure Export ---
+async function exportBrochure() {
+  const btn = event.target;
+  const originalText = btn.textContent;
+  btn.textContent = 'Generating...';
+
+  // Get selected product IDs (demo: just uses the first 3 for now)
+  const product_ids = [1, 2, 3]; 
+  
+  try {
+    const res = await fetch('/api/manager/export/brochure', {
+      method: 'POST',
+      headers: { 
+        'Authorization': 'Bearer ' + localStorage.getItem('token'),
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ title: 'New Collection 2025', product_ids })
+    });
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'Brochure.pdf';
+    a.click();
+  } catch (err) { alert('Export failed'); }
+  btn.textContent = originalText;
+}
+
+// --- Product Request ---
+async function submitProductRequest() {
+  const product_name = document.querySelector('#page-request input[placeholder*="Bamboo"]').value;
+  const category = document.querySelector('#page-request select').value;
+  const reason = document.querySelector('#page-request textarea').value;
+
+  try {
+    const res = await fetch('/api/manager/product-requests', {
+      method: 'POST',
+      headers: { 
+        'Authorization': 'Bearer ' + localStorage.getItem('token'),
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ product_name, category, demand_reason: reason, price_min: 200, price_max: 500 })
+    });
+    if (res.ok) {
+      openModal('successModal');
+    }
+  } catch (err) { alert('Failed to submit request'); }
+}
+
+// --- Inventory ---
+async function loadInventory() {
+  try {
+    const res = await fetch('/api/manager/inventory', {
+      headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token') }
+    });
+    const data = await res.json();
+    const tbody = document.querySelector('#page-inventory table tbody');
+    tbody.innerHTML = data.map(p => `
+      <tr>
+        <td>${p.product_name}</td>
+        <td>${p.category}</td>
+        <td>${p.quantity} ${p.unit_type}</td>
+        <td>₹${p.unit_price}</td>
+        <td>${p.reorder_level}</td>
+        <td><span class="badge badge-${p.is_low_stock ? 'red' : 'green'}">${p.is_low_stock ? 'Low' : 'OK'}</span></td>
+      </tr>
+    `).join('');
+  } catch (err) { console.error(err); }
+}
+
+// Charts
 new Chart(document.getElementById('ordersChart'), {
-  type:'line',
-  data:{labels:['1 Apr','6 Apr','11 Apr','16 Apr','21 Apr','24 Apr'],datasets:[{label:'Orders',data:[18,24,21,30,28,34],borderColor:'#3a5bd9',backgroundColor:'#3a5bd922',fill:true,tension:0.4,pointBackgroundColor:'#3a5bd9'}]},
-  options:{...baseOpts}
+  type:'line', data:{labels:['1 Apr','6 Apr','11 Apr','16 Apr','21 Apr','24 Apr'],datasets:[{label:'Orders',data:[18,24,21,30,28,34],borderColor:'#3a5bd9',backgroundColor:'#3a5bd922',fill:true,tension:0.4}]},
+  options: { responsive:true, maintainAspectRatio:false }
 });
 
 new Chart(document.getElementById('catChart'), {
